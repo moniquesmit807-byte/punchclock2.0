@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f0f0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="打卡">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>打卡计时</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0f0f0f;
+  --bg2: #1a1a1a;
+  --bg3: #242424;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.15);
+  --text: #f0f0f0;
+  --muted: #888;
+  --green: #4ade80;
+  --green-dim: rgba(74,222,128,0.12);
+  --red: #f87171;
+  --red-dim: rgba(248,113,113,0.12);
+  --amber: #fbbf24;
+  --amber-dim: rgba(251,191,36,0.12);
+  --blue: #60a5fa;
+  --mono: 'Space Mono', monospace;
+  --sans: 'Noto Sans SC', sans-serif;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  height: 100%; background: var(--bg);
+  color: var(--text); font-family: var(--sans);
+  overflow: hidden; overscroll-behavior: none;
+}
+
+.app {
+  height: 100%; display: flex; flex-direction: column;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+
+/* ─── Tab bar ─── */
+.tabs {
+  display: flex; border-bottom: 0.5px solid var(--border);
+  background: var(--bg); flex-shrink: 0;
+}
+.tab {
+  flex: 1; padding: 14px 0 12px; text-align: center;
+  font-size: 12px; color: var(--muted); cursor: pointer;
+  border: none; background: none; font-family: var(--sans);
+  transition: color 0.2s; position: relative;
+}
+.tab.active { color: var(--text); }
+.tab.active::after {
+  content: ''; position: absolute; bottom: 0; left: 20%; right: 20%;
+  height: 2px; background: var(--green); border-radius: 2px 2px 0 0;
+}
+.tab-icon { font-size: 18px; display: block; margin-bottom: 3px; }
+
+/* ─── Screens ─── */
+.screen { display: none; flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+.screen.active { display: flex; flex-direction: column; }
+
+/* ─── Clock screen ─── */
+.clock-hero {
+  padding: 28px 20px 20px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.date-str { font-size: 13px; color: var(--muted); letter-spacing: 0.05em; }
+.weekday { font-size: 11px; color: var(--muted); opacity: 0.6; }
+
+.timer-ring {
+  margin: 20px 0 16px;
+  position: relative; width: 220px; height: 220px;
+  display: flex; align-items: center; justify-content: center;
+}
+.ring-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: var(--bg3); stroke-width: 6; }
+.ring-fg { fill: none; stroke: var(--green); stroke-width: 6; stroke-linecap: round;
+  stroke-dasharray: 628; stroke-dashoffset: 628; transition: stroke-dashoffset 1s linear, stroke 0.5s; }
+.ring-fg.clocked-out { stroke: var(--muted); }
+.ring-fg.finished { stroke: var(--blue); }
+
+.timer-inner { display: flex; flex-direction: column; align-items: center; z-index: 1; }
+.timer-display { font-family: var(--mono); font-size: 42px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
+.timer-label { font-size: 11px; color: var(--muted); margin-top: 6px; letter-spacing: 0.1em; text-transform: uppercase; }
+
+.status-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; padding: 5px 14px; border-radius: 20px;
+  border: 0.5px solid;
+}
+.status-pill.working { color: var(--green); border-color: var(--green); background: var(--green-dim); }
+.status-pill.idle { color: var(--muted); border-color: var(--border2); background: transparent; }
+.status-pill.done { color: var(--blue); border-color: var(--blue); background: rgba(96,165,250,0.1); }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.working .status-dot { animation: blink 1.4s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.note-area { width: calc(100% - 40px); margin: 0 20px; }
+.note-area input {
+  width: 100%; background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 10px; padding: 11px 14px; color: var(--text);
+  font-family: var(--sans); font-size: 14px; outline: none;
+}
+.note-area input:focus { border-color: var(--border2); }
+.note-area input::placeholder { color: var(--muted); }
+
+.punch-buttons { display: flex; gap: 12px; padding: 16px 20px; }
+.btn-punch {
+  flex: 1; padding: 16px 0; border-radius: 14px; border: none;
+  font-size: 16px; font-family: var(--sans); font-weight: 500;
+  cursor: pointer; transition: transform 0.15s, opacity 0.2s;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-punch:active { transform: scale(0.96); }
+.btn-punch:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+.btn-in { background: var(--green); color: #000; }
+.btn-out { background: var(--red); color: #fff; }
+
+.today-stats {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  padding: 0 20px 24px;
+}
+.stat-card {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 12px; padding: 14px 16px;
+}
+.stat-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.05em; }
+.stat-value { font-family: var(--mono); font-size: 20px; font-weight: 700; }
+.stat-value.green { color: var(--green); }
+.stat-value.amber { color: var(--amber); }
+.stat-value.blue { color: var(--blue); }
+
+/* ─── Records screen ─── */
+.records-header {
+  padding: 20px 20px 14px; display: flex; align-items: center; gap: 10px;
+  flex-shrink: 0;
+}
+.month-nav-btn {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 8px; width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 16px; color: var(--text);
+  transition: background 0.15s; flex-shrink: 0;
+}
+.month-nav-btn:active { background: var(--bg3); }
+.month-title { flex: 1; text-align: center; font-size: 16px; font-weight: 500; }
+
+.month-summary {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+  padding: 0 20px 16px; flex-shrink: 0;
+}
+.sum-card {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; text-align: center;
+}
+.sum-num { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--green); }
+.sum-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+.records-list { flex: 1; padding: 0 20px 20px; display: flex; flex-direction: column; gap: 8px; }
+.rec-card {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 12px; padding: 14px 16px;
+  display: flex; align-items: center; gap: 12px;
+}
+.rec-card.today { border-color: rgba(74,222,128,0.3); background: rgba(74,222,128,0.04); }
+.rec-date-col { flex-shrink: 0; text-align: center; width: 38px; }
+.rec-day { font-family: var(--mono); font-size: 22px; font-weight: 700; line-height: 1; }
+.rec-wday { font-size: 10px; color: var(--muted); }
+.rec-divider { width: 0.5px; height: 38px; background: var(--border); flex-shrink: 0; }
+.rec-times { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.rec-time-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.rec-time-row span:last-child { color: var(--text); font-family: var(--mono); font-size: 13px; }
+.rec-note { font-size: 11px; color: var(--muted); margin-top: 4px; font-style: italic; }
+.rec-right { flex-shrink: 0; text-align: right; }
+.rec-duration { font-family: var(--mono); font-size: 15px; font-weight: 700; }
+.rec-tag { font-size: 10px; padding: 3px 8px; border-radius: 8px; margin-top: 4px; display: inline-block; }
+.tag-normal { background: var(--green-dim); color: var(--green); }
+.tag-short { background: var(--red-dim); color: var(--red); }
+.tag-long { background: var(--amber-dim); color: var(--amber); }
+.tag-wip { background: var(--amber-dim); color: var(--amber); }
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted); padding: 40px; text-align: center; font-size: 14px; }
+.empty-icon { font-size: 40px; }
+
+/* ─── Export screen ─── */
+.export-screen { padding: 20px; gap: 16px; }
+.section-head { font-size: 11px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 10px; margin-top: 6px; }
+.export-card {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 14px; padding: 18px;
+}
+.export-btn {
+  width: 100%; padding: 14px; background: var(--bg3);
+  border: 0.5px solid var(--border); border-radius: 10px;
+  color: var(--text); font-family: var(--sans); font-size: 15px;
+  cursor: pointer; display: flex; align-items: center; gap: 10px;
+  margin-bottom: 10px; transition: background 0.15s;
+}
+.export-btn:last-child { margin-bottom: 0; }
+.export-btn:active { background: var(--bg); }
+.export-btn-icon { font-size: 20px; width: 24px; text-align: center; }
+.export-btn-text { flex: 1; text-align: left; }
+.export-btn-sub { font-size: 11px; color: var(--muted); display: block; margin-top: 2px; }
+.export-btn-arrow { color: var(--muted); }
+.danger-btn { color: var(--red); border-color: rgba(248,113,113,0.2); }
+
+.month-picker { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.month-picker select {
+  flex: 1; background: var(--bg3); border: 0.5px solid var(--border);
+  border-radius: 8px; color: var(--text); font-family: var(--sans);
+  font-size: 14px; padding: 8px 12px; outline: none;
+}
+
+/* ─── Toast ─── */
+.toast {
+  position: fixed; bottom: calc(80px + var(--safe-bottom));
+  left: 50%; transform: translateX(-50%) translateY(10px);
+  background: #f0f0f0; color: #111; padding: 10px 20px;
+  border-radius: 20px; font-size: 13px; font-weight: 500;
+  pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s;
+  white-space: nowrap; z-index: 999;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Tab bar -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('clock')" id="tab-clock">
+      <span class="tab-icon">⏱</span>打卡
+    </button>
+    <button class="tab" onclick="switchTab('records')" id="tab-records">
+      <span class="tab-icon">📋</span>记录
+    </button>
+    <button class="tab" onclick="switchTab('export')" id="tab-export">
+      <span class="tab-icon">📤</span>导出
+    </button>
+  </div>
+
+  <!-- Clock screen -->
+  <div class="screen active" id="screen-clock">
+    <div class="clock-hero">
+      <div class="date-str" id="date-str"></div>
+      <div class="weekday" id="weekday-str"></div>
+
+      <div class="timer-ring">
+        <svg class="ring-svg" viewBox="0 0 220 220">
+          <circle class="ring-bg" cx="110" cy="110" r="100"/>
+          <circle class="ring-fg" cx="110" cy="110" r="100" id="ring-fg"/>
+        </svg>
+        <div class="timer-inner">
+          <div class="timer-display" id="timer">00:00:00</div>
+          <div class="timer-label" id="timer-label">待命</div>
+        </div>
+      </div>
+
+      <div class="status-pill idle" id="status-pill">
+        <span class="status-dot"></span>
+        <span id="status-text">未打卡</span>
+      </div>
+    </div>
+
+    <div class="note-area">
+      <input type="text" id="note-input" placeholder="备注：远程、出差、调休..." maxlength="20">
+    </div>
+
+    <div class="punch-buttons">
+      <button class="btn-punch btn-in" id="btn-in" onclick="punchIn()">▶ 上班</button>
+      <button class="btn-punch btn-out" id="btn-out" onclick="punchOut()" disabled>■ 下班</button>
+    </div>
+
+    <div class="today-stats">
+      <div class="stat-card">
+        <div class="stat-label">今日工时</div>
+        <div class="stat-value green" id="today-hours">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">本月工时</div>
+        <div class="stat-value blue" id="month-hours">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">上班时间</div>
+        <div class="stat-value" id="today-in">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">下班时间</div>
+        <div class="stat-value" id="today-out">--</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Records screen -->
+  <div class="screen" id="screen-records">
+    <div class="records-header">
+      <button class="month-nav-btn" onclick="changeMonth(-1)">‹</button>
+      <span class="month-title" id="rec-month-title"></span>
+      <button class="month-nav-btn" onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="month-summary">
+      <div class="sum-card">
+        <div class="sum-num" id="sum-days">0</div>
+        <div class="sum-lbl">出勤天数</div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-num" id="sum-hours">0h</div>
+        <div class="sum-lbl">总工时</div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-num" id="sum-avg">0h</div>
+        <div class="sum-lbl">日均工时</div>
+      </div>
+    </div>
+    <div class="records-list" id="records-list"></div>
+  </div>
+
+  <!-- Export screen -->
+  <div class="screen export-screen" id="screen-export">
+    <div class="section-head">选择月份</div>
+    <div class="month-picker">
+      <button class="month-nav-btn" onclick="changeExportMonth(-1)">‹</button>
+      <select id="export-month-select" onchange="updateExportMonth()"></select>
+      <button class="month-nav-btn" onclick="changeExportMonth(1)">›</button>
+    </div>
+
+    <div class="section-head">导出格式</div>
+    <div class="export-card">
+      <button class="export-btn" onclick="exportCSV()">
+        <span class="export-btn-icon">📊</span>
+        <span class="export-btn-text">
+          导出 CSV
+          <span class="export-btn-sub">可用 Excel / Numbers 打开</span>
+        </span>
+        <span class="export-btn-arrow">›</span>
+      </button>
+      <button class="export-btn" onclick="exportJSON()">
+        <span class="export-btn-icon">💾</span>
+        <span class="export-btn-text">
+          导出 JSON
+          <span class="export-btn-sub">原始数据备份</span>
+        </span>
+        <span class="export-btn-arrow">›</span>
+      </button>
+      <button class="export-btn" onclick="exportText()">
+        <span class="export-btn-icon">📝</span>
+        <span class="export-btn-text">
+          导出文本报告
+          <span class="export-btn-sub">可复制粘贴</span>
+        </span>
+        <span class="export-btn-arrow">›</span>
+      </button>
+    </div>
+
+    <div class="section-head" style="margin-top:8px">危险操作</div>
+    <div class="export-card">
+      <button class="export-btn danger-btn" onclick="clearMonthData()">
+        <span class="export-btn-icon">🗑</span>
+        <span class="export-btn-text">
+          清除当月数据
+          <span class="export-btn-sub">此操作不可恢复</span>
+        </span>
+      </button>
+      <button class="export-btn danger-btn" onclick="clearAllData()">
+        <span class="export-btn-icon">⚠️</span>
+        <span class="export-btn-text">
+          清除全部数据
+          <span class="export-btn-sub">慎重！</span>
+        </span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORE = 'punchclock_v2';
+const WDAYS = ['日','一','二','三','四','五','六'];
+let records = {};
+let timerInterval = null;
+let viewMonth = new Date().getMonth();
+let viewYear = new Date().getFullYear();
+let exportMonth = new Date().getMonth();
+let exportYear = new Date().getFullYear();
+
+/* ── Utils ── */
+function pad(n){ return String(n).padStart(2,'0'); }
+function todayKey(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function fmtTime(ts){ if(!ts)return '--'; const d=new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function fmtMs(ms){
+  if(!ms||ms<=0)return '--';
+  const h=Math.floor(ms/3600000), m=Math.floor((ms%3600000)/60000);
+  return h>0?`${h}h${pad(m)}m`:`${m}m`;
+}
+function fmtHDecimal(ms){ return ms>0?(ms/3600000).toFixed(1)+'h':'0h'; }
+
+function load(){ try{ records=JSON.parse(localStorage.getItem(STORE)||'{}'); }catch(e){ records={}; } }
+function save(){ localStorage.setItem(STORE,JSON.stringify(records)); }
+
+function toast(msg,dur=2000){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),dur);
+}
+
+/* ── Tab switching ── */
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.getElementById('screen-'+name).classList.add('active');
+  if(name==='records') renderRecords();
+  if(name==='export') renderExportSelector();
+}
+
+/* ── Clock actions ── */
+function punchIn(){
+  const key=todayKey();
+  if(records[key]?.inTs){ toast('今天已打过上班卡 ✓'); return; }
+  const note=document.getElementById('note-input').value.trim();
+  records[key]={inTs:Date.now(),outTs:null,note};
+  save(); updateClockUI(); toast('上班打卡成功 ▶');
+}
+function punchOut(){
+  const key=todayKey();
+  if(!records[key]?.inTs){ toast('请先打上班卡'); return; }
+  if(records[key].outTs){ toast('今天已打过下班卡 ✓'); return; }
+  records[key].outTs=Date.now();
+  save(); updateClockUI(); toast('下班打卡成功 ■');
+}
+
+/* ── Ring animation ── */
+function updateRing(ms, working){
+  const ring=document.getElementById('ring-fg');
+  const maxMs=10*3600000;
+  const pct=Math.min(ms/maxMs,1);
+  const circumference=628;
+  ring.style.strokeDashoffset=circumference-(pct*circumference);
+  ring.className='ring-fg'+(working?'':ms>0?' finished':' clocked-out');
+}
+
+/* ── Clock UI ── */
+function updateClockUI(){
+  const key=todayKey();
+  const r=records[key];
+  const d=new Date();
+  document.getElementById('date-str').textContent=`${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+  document.getElementById('weekday-str').textContent=`星期${WDAYS[d.getDay()]}`;
+
+  const btnIn=document.getElementById('btn-in');
+  const btnOut=document.getElementById('btn-out');
+  const pill=document.getElementById('status-pill');
+  const statusText=document.getElementById('status-text');
+  const timerLabel=document.getElementById('timer-label');
+
+  clearInterval(timerInterval);
+
+  if(r?.inTs && !r.outTs){
+    btnIn.disabled=true; btnOut.disabled=false;
+    pill.className='status-pill working';
+    statusText.textContent='工作中';
+    timerLabel.textContent='已工作';
+    document.getElementById('today-in').textContent=fmtTime(r.inTs);
+    document.getElementById('today-out').textContent='--';
+    timerInterval=setInterval(()=>{
+      const ms=Date.now()-r.inTs;
+      const h=Math.floor(ms/3600000),m=Math.floor((ms%3600000)/60000),s=Math.floor((ms%60000)/1000);
+      document.getElementById('timer').textContent=`${pad(h)}:${pad(m)}:${pad(s)}`;
+      document.getElementById('today-hours').textContent=fmtMs(ms);
+      updateRing(ms,true);
+    },1000);
+  } else if(r?.inTs && r.outTs){
+    btnIn.disabled=true; btnOut.disabled=true;
+    pill.className='status-pill done';
+    statusText.textContent='已下班';
+    timerLabel.textContent='今日工时';
+    const ms=r.outTs-r.inTs;
+    const h=Math.floor(ms/3600000),m=Math.floor((ms%3600000)/60000),s=Math.floor((ms%60000)/1000);
+    document.getElementById('timer').textContent=`${pad(h)}:${pad(m)}:${pad(s)}`;
+    document.getElementById('today-hours').textContent=fmtMs(ms);
+    document.getElementById('today-in').textContent=fmtTime(r.inTs);
+    document.getElementById('today-out').textContent=fmtTime(r.outTs);
+    updateRing(ms,false);
+  } else {
+    btnIn.disabled=false; btnOut.disabled=true;
+    pill.className='status-pill idle';
+    statusText.textContent='未打卡';
+    timerLabel.textContent='待命';
+    document.getElementById('timer').textContent='00:00:00';
+    document.getElementById('today-hours').textContent='--';
+    document.getElementById('today-in').textContent='--';
+    document.getElementById('today-out').textContent='--';
+    updateRing(0,false);
+  }
+
+  // Month totals
+  const nowM=new Date();
+  const mStr=`${nowM.getFullYear()}-${pad(nowM.getMonth()+1)}`;
+  let totalMs=0;
+  Object.entries(records).filter(([k])=>k.startsWith(mStr)&&records[k].outTs).forEach(([,rec])=>{
+    totalMs+=rec.outTs-rec.inTs;
+  });
+  document.getElementById('month-hours').textContent=fmtHDecimal(totalMs);
+}
+
+/* ── Records screen ── */
+function getMonthRecords(year,month){
+  const mStr=`${year}-${pad(month+1)}`;
+  return Object.entries(records)
+    .filter(([k])=>k.startsWith(mStr)&&records[k].inTs)
+    .sort((a,b)=>b[0].localeCompare(a[0]));
+}
+
+function renderRecords(){
+  document.getElementById('rec-month-title').textContent=`${viewYear}年${viewMonth+1}月`;
+  const recs=getMonthRecords(viewYear,viewMonth);
+  const finishedRecs=recs.filter(([,r])=>r.outTs);
+  let totalMs=finishedRecs.reduce((acc,[,r])=>acc+(r.outTs-r.inTs),0);
+  const days=finishedRecs.length;
+  document.getElementById('sum-days').textContent=days;
+  document.getElementById('sum-hours').textContent=fmtHDecimal(totalMs);
+  document.getElementById('sum-avg').textContent=days>0?fmtHDecimal(totalMs/days):'0h';
+
+  const list=document.getElementById('records-list');
+  if(!recs.length){
+    list.innerHTML='<div class="empty"><div class="empty-icon">📭</div><div>本月暂无打卡记录</div></div>';
+    return;
+  }
+  const tk=todayKey();
+  list.innerHTML=recs.map(([k,r])=>{
+    const parts=k.split('-');
+    const day=parseInt(parts[2]);
+    const date=new Date(parseInt(parts[0]),parseInt(parts[1])-1,day);
+    const wday=WDAYS[date.getDay()];
+    const ms=r.outTs?r.outTs-r.inTs:null;
+    const h=ms?ms/3600000:0;
+    let tag='', tagCls='';
+    if(!r.outTs){tag='进行中';tagCls='tag-wip';}
+    else if(h<6){tag='偏少';tagCls='tag-short';}
+    else if(h>10){tag='加班';tagCls='tag-long';}
+    else{tag='正常';tagCls='tag-normal';}
+    return `<div class="rec-card${k===tk?' today':''}">
+      <div class="rec-date-col">
+        <div class="rec-day">${pad(day)}</div>
+        <div class="rec-wday">周${wday}</div>
+      </div>
+      <div class="rec-divider"></div>
+      <div class="rec-times">
+        <div class="rec-time-row"><span>上班</span><span>${fmtTime(r.inTs)}</span></div>
+        <div class="rec-time-row"><span>下班</span><span>${r.outTs?fmtTime(r.outTs):'--'}</span></div>
+        ${r.note?`<div class="rec-note">${r.note}</div>`:''}
+      </div>
+      <div class="rec-right">
+        <div class="rec-duration">${ms?fmtMs(ms):'--'}</div>
+        <div class="rec-tag ${tagCls}">${tag}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function changeMonth(d){
+  viewMonth+=d;
+  if(viewMonth>11){viewMonth=0;viewYear++;}
+  if(viewMonth<0){viewMonth=11;viewYear--;}
+  renderRecords();
+}
+
+/* ── Export screen ── */
+function renderExportSelector(){
+  const sel=document.getElementById('export-month-select');
+  const now=new Date();
+  sel.innerHTML='';
+  for(let i=0;i<12;i++){
+    let m=now.getMonth()-i, y=now.getFullYear();
+    if(m<0){m+=12;y--;}
+    const opt=document.createElement('option');
+    opt.value=`${y}-${m}`;
+    opt.textContent=`${y}年${m+1}月`;
+    if(y===exportYear&&m===exportMonth) opt.selected=true;
+    sel.appendChild(opt);
+  }
+}
+function updateExportMonth(){
+  const [y,m]=document.getElementById('export-month-select').value.split('-').map(Number);
+  exportYear=y; exportMonth=m;
+}
+function changeExportMonth(d){
+  exportMonth+=d;
+  if(exportMonth>11){exportMonth=0;exportYear++;}
+  if(exportMonth<0){exportMonth=11;exportYear--;}
+  renderExportSelector();
+}
+
+function getExportRecs(){
+  return getMonthRecords(exportYear,exportMonth);
+}
+
+function exportCSV(){
+  const recs=getExportRecs();
+  if(!recs.length){toast('本月暂无数据');return;}
+  const bom='\uFEFF';
+  let csv='日期,星期,上班时间,下班时间,工作时长(h),备注\n';
+  recs.reverse().forEach(([k,r])=>{
+    const d=new Date(k); const wday=WDAYS[d.getDay()];
+    const ms=r.outTs?r.outTs-r.inTs:null;
+    csv+=`${k},周${wday},${fmtTime(r.inTs)},${r.outTs?fmtTime(r.outTs):''},${ms?(ms/3600000).toFixed(2):''},"${r.note||''}"\n`;
+  });
+  downloadFile(bom+csv,`打卡记录_${exportYear}年${exportMonth+1}月.csv`,'text/csv;charset=utf-8');
+  toast('CSV 已导出 📊');
+}
+
+function exportJSON(){
+  const recs=getExportRecs();
+  if(!recs.length){toast('本月暂无数据');return;}
+  const obj={month:`${exportYear}-${pad(exportMonth+1)}`,exported:new Date().toISOString(),records:{}};
+  recs.forEach(([k,r])=>obj.records[k]=r);
+  downloadFile(JSON.stringify(obj,null,2),`打卡记录_${exportYear}年${exportMonth+1}月.json`,'application/json');
+  toast('JSON 已导出 💾');
+}
+
+function exportText(){
+  const recs=getExportRecs();
+  if(!recs.length){toast('本月暂无数据');return;}
+  let totalMs=0,days=0;
+  let text=`📅 ${exportYear}年${exportMonth+1}月 工作记录\n${'─'.repeat(30)}\n\n`;
+  recs.reverse().forEach(([k,r])=>{
+    const d=new Date(k);
+    const ms=r.outTs?r.outTs-r.inTs:null;
+    if(ms){totalMs+=ms;days++;}
+    text+=`${k} 周${WDAYS[d.getDay()]}\n`;
+    text+=`  上班：${fmtTime(r.inTs)}  下班：${r.outTs?fmtTime(r.outTs):'未打卡'}\n`;
+    text+=`  工时：${ms?fmtMs(ms):'--'}${r.note?' | '+r.note:''}\n\n`;
+  });
+  text+=`${'─'.repeat(30)}\n`;
+  text+=`出勤：${days}天  总工时：${fmtHDecimal(totalMs)}  日均：${days>0?fmtHDecimal(totalMs/days):'--'}`;
+  downloadFile(text,`打卡报告_${exportYear}年${exportMonth+1}月.txt`,'text/plain;charset=utf-8');
+  toast('文本报告已导出 📝');
+}
+
+function downloadFile(content,filename,type){
+  const blob=new Blob([content],{type});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function clearMonthData(){
+  const recs=getExportRecs();
+  if(!recs.length){toast('本月暂无数据');return;}
+  if(!confirm(`确定清除 ${exportYear}年${exportMonth+1}月 共 ${recs.length} 条记录？`))return;
+  recs.forEach(([k])=>delete records[k]);
+  save(); toast('已清除本月数据');
+}
+function clearAllData(){
+  if(!confirm('确定清除全部打卡数据？此操作无法恢复！'))return;
+  records={};save();updateClockUI();toast('已清除全部数据 ⚠️');
+}
+
+/* ── Boot ── */
+load(); updateClockUI();
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
