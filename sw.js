@@ -1,8 +1,8 @@
 const CACHE = 'punchclock-v1';
 const ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json'
+  '/punchclock/',
+  '/punchclock/index.html',
+  '/punchclock/manifest.json'
 ];
 
 self.addEventListener('install', e => {
