@@ -3,7 +3,7 @@
   "short_name": "打卡",
   "description": "上下班打卡计时，记录每天工作时长",
   "start_url": "/index.html",
-  "display": "standalone",
+  "start_url": "/punchclock/index.html",
   "background_color": "#0f0f0f",
   "theme_color": "#0f0f0f",
   "orientation": "portrait",
